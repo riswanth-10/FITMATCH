@@ -1,0 +1,322 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for startup getDocFromServer check
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'rizzlyp85@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function hasValidOptionalStringList(listVal, maxItems) {
+      return listVal is list && listVal.size() <= maxItems && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isOptionalBoundedNumber(m, key, minVal, maxVal) {
+      return !(key in m) || (m[key] is number && m[key] >= minVal && m[key] <= maxVal);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredUnit', 'preferredFit', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredUnit', 'preferredFit', 'activeProfileId', 'recentlyViewedBrands', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('email' in data) || (data.email is string && data.email.size() <= 160))
+        && data.preferredUnit in ['cm', 'in']
+        && data.preferredFit in ['slim', 'regular', 'relaxed', 'oversized']
+        && (!('activeProfileId' in data) || (data.activeProfileId is string && data.activeProfileId.size() <= 128))
+        && (!('recentlyViewedBrands' in data) || hasValidOptionalStringList(data.recentlyViewedBrands, 10))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeasurementMap(m) {
+      return m is map
+        && m.keys().size() >= 1 && m.keys().size() <= 10
+        && m.keys().hasOnly(['heightCm', 'weightKg', 'chestCm', 'waistCm', 'hipCm', 'shoulderCm', 'neckCm', 'sleeveCm', 'inseamCm', 'thighCm'])
+        && isOptionalBoundedNumber(m, 'heightCm', 90, 250)
+        && isOptionalBoundedNumber(m, 'weightKg', 25, 250)
+        && isOptionalBoundedNumber(m, 'chestCm', 50, 190)
+        && isOptionalBoundedNumber(m, 'waistCm', 40, 180)
+        && isOptionalBoundedNumber(m, 'hipCm', 50, 190)
+        && isOptionalBoundedNumber(m, 'shoulderCm', 25, 80)
+        && isOptionalBoundedNumber(m, 'neckCm', 22, 65)
+        && isOptionalBoundedNumber(m, 'sleeveCm', 35, 105)
+        && isOptionalBoundedNumber(m, 'inseamCm', 40, 120)
+        && isOptionalBoundedNumber(m, 'thighCm', 25, 110);
+    }
+
+    function isValidMeasurementProfile(data, userId, profileId) {
+      return data.keys().hasAll(['id', 'userId', 'label', 'gender', 'unit', 'fitPreference', 'source', 'measurements', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'label', 'gender', 'unit', 'fitPreference', 'source', 'measurements', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == profileId && data.id.size() <= 128
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.gender in ['men', 'women']
+        && data.unit in ['cm', 'in']
+        && data.fitPreference in ['slim', 'regular', 'relaxed', 'oversized']
+        && data.source in ['manual', 'camera_estimate']
+        && isValidMeasurementMap(data.measurements)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHistoryEntry(data, userId, entryId) {
+      return data.keys().hasAll(['id', 'userId', 'profileId', 'profileLabel', 'gender', 'source', 'measurements', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'profileId', 'profileLabel', 'gender', 'source', 'measurements', 'createdAt'])
+        && data.id is string && data.id == entryId && data.id.size() <= 128
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128
+        && data.profileLabel is string && data.profileLabel.size() >= 1 && data.profileLabel.size() <= 60
+        && data.gender in ['men', 'women']
+        && data.source in ['manual', 'camera_estimate']
+        && isValidMeasurementMap(data.measurements)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComparison(data, userId, comparisonId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'profileId', 'category', 'gender', 'fitPreference', 'brandIds', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'profileId', 'category', 'gender', 'fitPreference', 'brandIds', 'resultsSummary', 'createdAt'])
+        && data.id is string && data.id == comparisonId && data.id.size() <= 128
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.profileId is string && data.profileId.size() >= 1 && data.profileId.size() <= 128
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.gender in ['men', 'women']
+        && data.fitPreference in ['slim', 'regular', 'relaxed', 'oversized']
+        && data.brandIds is list && data.brandIds.size() >= 1 && data.brandIds.size() <= 15 && data.brandIds[0] is string
+        && (!('resultsSummary' in data) || (data.resultsSummary is list && data.resultsSummary.size() <= 15))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBrand(data, brandId) {
+      return data.keys().hasAll(['id', 'name', 'country', 'market', 'sizingRegion', 'websiteUrl', 'categories', 'verified', 'verificationDate', 'sourceUrl', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'country', 'market', 'sizingRegion', 'websiteUrl', 'logoUrl', 'accentHex', 'categories', 'verified', 'verificationDate', 'sourceUrl', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == brandId && data.id.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.country is string && data.country.size() >= 1 && data.country.size() <= 60
+        && data.market in ['India', 'International']
+        && data.sizingRegion in ['IN', 'US', 'UK', 'EU']
+        && data.websiteUrl is string && data.websiteUrl.size() >= 1 && data.websiteUrl.size() <= 300
+        && (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 500))
+        && (!('accentHex' in data) || (data.accentHex is string && data.accentHex.matches('^#[0-9a-fA-F]{6}$')))
+        && hasValidOptionalStringList(data.categories, 15)
+        && data.verified is bool
+        && data.verificationDate is string && data.verificationDate.size() >= 1 && data.verificationDate.size() <= 40
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSizeChart(data, chartId) {
+      return data.keys().hasAll(['id', 'brandId', 'brandName', 'category', 'gender', 'productLine', 'unit', 'sourceUrl', 'verificationDate', 'verified', 'rows', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'brandId', 'brandName', 'category', 'gender', 'productLine', 'unit', 'sourceUrl', 'verificationDate', 'verified', 'rows', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == chartId && data.id.size() <= 128
+        && data.brandId is string && data.brandId.size() >= 1 && data.brandId.size() <= 128
+        && data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.gender in ['men', 'women', 'unisex']
+        && data.productLine is string && data.productLine.size() >= 1 && data.productLine.size() <= 100
+        && data.unit in ['cm', 'in']
+        && data.sourceUrl is string && data.sourceUrl.size() >= 1 && data.sourceUrl.size() <= 300
+        && data.verificationDate is string && data.verificationDate.size() >= 1 && data.verificationDate.size() <= 40
+        && data.verified is bool
+        && data.rows is list && data.rows.size() >= 1 && data.rows.size() <= 25 && data.rows[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsageLog(data, logId) {
+      return data.keys().hasAll(['id', 'userId', 'brandId', 'category', 'gender', 'recommendedSize', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'brandId', 'category', 'gender', 'recommendedSize', 'createdAt'])
+        && data.id is string && data.id == logId && data.id.size() <= 128
+        && data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128
+        && data.brandId is string && data.brandId.size() >= 1 && data.brandId.size() <= 128
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.gender in ['men', 'women']
+        && data.recommendedSize is string && data.recommendedSize.size() >= 1 && data.recommendedSize.size() <= 24
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && data.uid.size() <= 128
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'preferredUnit', 'preferredFit', 'activeProfileId', 'recentlyViewedBrands', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /profiles/{profileId} {
+        allow get: if isValidId(userId) && isValidId(profileId) && (isOwner(userId) || isAdmin());
+        allow list: if (isVerifiedUser() && resource.data.userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(profileId)
+          && isOwner(userId)
+          && isValidMeasurementProfile(incoming(), userId, profileId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) && isValidId(profileId)
+          && isValidMeasurementProfile(incoming(), userId, profileId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'label', 'gender', 'unit', 'fitPreference', 'source', 'measurements', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(profileId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /measurementHistory/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && (isOwner(userId) || isAdmin());
+        allow list: if (isVerifiedUser() && resource.data.userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(entryId)
+          && isOwner(userId)
+          && isValidHistoryEntry(incoming(), userId, entryId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId) && isValidId(entryId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /comparisons/{comparisonId} {
+        allow get: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+        allow list: if (isVerifiedUser() && resource.data.userId == request.auth.uid) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(comparisonId)
+          && isOwner(userId)
+          && isValidComparison(incoming(), userId, comparisonId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isValidId(userId) && isValidId(comparisonId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /brands/{brandId} {
+      allow get: if isValidId(brandId);
+      allow list: if true;
+      allow create: if isValidId(brandId)
+        && isAdmin()
+        && isValidBrand(incoming(), brandId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(brandId)
+        && isAdmin()
+        && isValidBrand(incoming(), brandId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'country', 'market', 'sizingRegion', 'websiteUrl', 'logoUrl', 'accentHex', 'categories', 'verified', 'verificationDate', 'sourceUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(brandId) && isAdmin();
+    }
+
+    match /sizeCharts/{chartId} {
+      allow get: if isValidId(chartId);
+      allow list: if true;
+      allow create: if isValidId(chartId)
+        && isAdmin()
+        && isValidSizeChart(incoming(), chartId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(chartId)
+        && isAdmin()
+        && isValidSizeChart(incoming(), chartId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'brandId', 'brandName', 'category', 'gender', 'productLine', 'unit', 'sourceUrl', 'verificationDate', 'verified', 'rows', 'updatedAt'
+        ]);
+      allow delete: if isValidId(chartId) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isAdmin()
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(adminUid) && isAdmin();
+    }
+
+    match /usageLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(logId)
+        && isVerifiedUser()
+        && isValidUsageLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+  }
+}

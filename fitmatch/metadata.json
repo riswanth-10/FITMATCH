@@ -1,0 +1,6 @@
+{
+  "name": "FITMATCH",
+  "description": "One Body. Every Brand. The Perfect Fit. Universal clothing size recommendation platform across Indian and international brands.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

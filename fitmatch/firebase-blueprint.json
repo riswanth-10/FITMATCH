@@ -1,0 +1,414 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account preferences and profile settings.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "preferredUnit": {
+          "type": "string",
+          "enum": ["cm", "in"]
+        },
+        "preferredFit": {
+          "type": "string",
+          "enum": ["slim", "regular", "relaxed", "oversized"]
+        },
+        "activeProfileId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recentlyViewedBrands": {
+          "type": "array",
+          "description": "Up to 10 recently viewed brand IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredUnit", "preferredFit", "createdAt", "updatedAt"]
+    },
+    "MeasurementProfile": {
+      "title": "MeasurementProfile",
+      "description": "A named body measurement profile belonging to a user (Men/Women, measurements normalized in cm).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["men", "women"]
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["cm", "in"]
+        },
+        "fitPreference": {
+          "type": "string",
+          "enum": ["slim", "regular", "relaxed", "oversized"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "camera_estimate"]
+        },
+        "measurements": {
+          "type": "object",
+          "description": "Normalized body measurements in centimetres."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "label", "gender", "unit", "fitPreference", "source", "measurements", "createdAt", "updatedAt"]
+    },
+    "MeasurementHistoryEntry": {
+      "title": "MeasurementHistoryEntry",
+      "description": "Timestamped historical snapshot of a user's body measurements.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["men", "women"]
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "camera_estimate"]
+        },
+        "measurements": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "profileId", "profileLabel", "gender", "source", "measurements", "createdAt"]
+    },
+    "SavedComparison": {
+      "title": "SavedComparison",
+      "description": "Saved multi-brand size comparison snapshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "profileId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["men", "women"]
+        },
+        "fitPreference": {
+          "type": "string",
+          "enum": ["slim", "regular", "relaxed", "oversized"]
+        },
+        "brandIds": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "title", "profileId", "category", "gender", "fitPreference", "brandIds", "createdAt"]
+    },
+    "Brand": {
+      "title": "Brand",
+      "description": "Fashion brand metadata stored and managed by FITMATCH admins.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "country": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "market": {
+          "type": "string",
+          "enum": ["India", "International"]
+        },
+        "sizingRegion": {
+          "type": "string",
+          "enum": ["IN", "US", "UK", "EU"]
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "logoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "accentHex": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "categories": {
+          "type": "array"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "verificationDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "country", "market", "sizingRegion", "websiteUrl", "categories", "verified", "verificationDate", "sourceUrl", "createdAt", "updatedAt"]
+    },
+    "SizeChart": {
+      "title": "SizeChart",
+      "description": "Verified category- and product-specific brand size chart.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["men", "women", "unisex"]
+        },
+        "productLine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["cm", "in"]
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "verificationDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "rows": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "brandId", "brandName", "category", "gender", "productLine", "unit", "sourceUrl", "verificationDate", "verified", "rows", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized FITMATCH administrator registry.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UsageLog": {
+      "title": "UsageLog",
+      "description": "Recommendation calculation event for admin usage analytics.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["men", "women"]
+        },
+        "recommendedSize": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "brandId", "category", "gender", "recommendedSize", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile containing preferences and email PII."
+    },
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/MeasurementProfile" },
+      "description": "Body measurement profiles owned by the user."
+    },
+    "/users/{userId}/measurementHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/MeasurementHistoryEntry" },
+      "description": "Historical snapshots of user body measurements."
+    },
+    "/users/{userId}/comparisons/{comparisonId}": {
+      "schema": { "$ref": "#/entities/SavedComparison" },
+      "description": "Saved multi-brand size comparisons."
+    },
+    "/brands/{brandId}": {
+      "schema": { "$ref": "#/entities/Brand" },
+      "description": "Public brand catalog, writable only by verified admins."
+    },
+    "/sizeCharts/{chartId}": {
+      "schema": { "$ref": "#/entities/SizeChart" },
+      "description": "Public verified size charts, writable only by verified admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator access control list."
+    },
+    "/usageLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UsageLog" },
+      "description": "Recommendation usage events for admin analytics."
+    }
+  }
+}
